@@ -3,11 +3,38 @@
         margin: 4px 8px;
         width: calc(100% - 16px);
     }
+}
+
+@media (max-width: 550px) {
+    .layout .header{
+        flex-shrink: 0;
+        padding: 10px 12px;
+        gap: 8px;
+    }
+
+    .layout .header .name{
+        font-size: 17px;
+    }
+
+    .layout .header .buttons{
+        max-width: 100%;
+    }
+
+    .layout .header .buttons button{
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    body #prompt-container{
+        top: auto;
+        bottom: 16px;
+        right: 16px;
+        max-width: calc(100vw - 32px);
+    }
 
     .layout .content .trending-gifs-container{
-        column-count: 2;
-        column-gap: 12px;
-        height: auto;
-        width: 100%;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: 8px;
     }
 }

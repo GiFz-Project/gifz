@@ -8,8 +8,7 @@ class API {
                 let response = await fetch(`/permission/check/${perm}`,
                     {
                         headers: {
-                            "Authorization": `Bearer ${User.Auth.get().token}`,
-                            "X-User-Name": User.Auth.get().name
+                            ...User.Auth.headers()
                         }
                     });
                 if (response.status !== 200) throw new Error(response.statusText);
@@ -24,11 +23,10 @@ class API {
             if (!hash)
                 throw new Error("hash was not supplied in search")
 
-            let response = await fetch(`/resources/search/${hash}`,
+            let response = await fetch(`/resources/search/${encodeURIComponent(hash)}`,
                 {
                     headers: {
-                        "Authorization": `Bearer ${User.Auth.get().token}`,
-                        "X-User-Name": User.Auth.get().name
+                        ...User.Auth.headers()
                     }
                 });
             if (response.status !== 200) throw new Error(response.statusText);
@@ -36,43 +34,26 @@ class API {
             return response.json();
         }
 
-        static async Update(hash, key, value){
-            if (!hash)
-                throw new Error("hash was not supplied in Update")
-            if (!key)
-                throw new Error("key was not supplied in Update")
-            if (!value === undefined)
-                throw new Error("value was not supplied in Update")
-
-            const res = await fetch(`/resource/update/${hash}/${key}/${value}`, {
+        static async Update(hash, previous, changes){
+            let response = await fetch(`/resource/update/${hash}`, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
-                    "Authorization": `Bearer ${User.Auth.get().token}`,
-                    "X-User-Name": User.Auth.get().name
+                    ...User.Auth.headers()
                 },
+                body: JSON.stringify({previous, changes})
             });
 
-            const data = await res.json();
-            console.log(data)
+            let data = await response.json().catch(() => null);
+            if(!response.ok || !data?.resource) throw new Error(data?.error || "Couldnt save changes");
+            return data.resource;
         }
 
-        static async List(timestamp = null, limit = null) {
-            if (timestamp && typeof timestamp !== "number")
-                throw new Error("Timestamp must be a timestamp (number/integer) in miliseconds!")
-
-            if (limit && typeof limit !== "number")
-                throw new Error("Limit must be a number (integer)")
-
-            let response = await fetch(`/resources/list${timestamp ? `/${timestamp}` : ""}`,
-                {
-                    headers: {
-                        "Authorization": `Bearer ${User.Auth.get().token}`,
-                        "X-User-Name": User.Auth.get().name
-                    }
-                })
-            if (response.status !== 200) throw new Error(response.statusText);
-
+        static async List(filters = {}){
+            let response = await fetch("/resources/list?" + new URLSearchParams(filters), {
+                headers: User.Auth.headers()
+            });
+            if(!response.ok) throw new Error(response.statusText);
             return response.json();
         }
 
@@ -83,8 +64,7 @@ class API {
             let response = await fetch(`/resource/${hash}`,
                 {
                     headers: {
-                        "Authorization": `Bearer ${User.Auth.get().token}`,
-                        "X-User-Name": User.Auth.get().name
+                        ...User.Auth.headers()
                     }
                 })
             if (response.status !== 200) throw new Error(response.statusText);
@@ -92,33 +72,24 @@ class API {
             return response.json();
         }
 
-        static async GetUploadURL(hash) {
-            if (!hash)
-                throw new Error("hash was not supplied");
-
-            let response = await fetch(`/upload/${hash}`, {
-                headers: {
-                    "Authorization": `Bearer ${User.Auth.get().token}`,
-                    "X-User-Name": User.Auth.get().name
-                }
-            });
-
-            if (!response.ok)
-                throw new Error(response.statusText);
-
-            return URL.createObjectURL(await response.blob());
+        static async GetFile(hash, variant, signal){
+            let path = variant ? getGifMediaVariantUrl(hash, variant) : "/upload/" + hash;
+            let response = await fetch(path, {headers: User.Auth.headers(), signal});
+            if(!response.ok) throw new Error(response.statusText);
+            return response.blob();
         }
 
-        static async Delete(hash) {
+        static async Delete(hash, rowId = null) {
             if (!hash)
                 throw new Error("hash was not supplied in Update")
 
             let response = await fetch(`/resource/delete/${hash}`,
                 {
                     method: "POST",
+                    body: JSON.stringify({rowId}),
                     headers: {
-                        "Authorization": `Bearer ${User.Auth.get().token}`,
-                        "X-User-Name": User.Auth.get().name
+                        "Content-Type": "application/json",
+                        ...User.Auth.headers()
                     }
                 })
             if (response.status !== 200) throw new Error(response.statusText);
@@ -127,72 +98,37 @@ class API {
     }
 
     static GIFS = class {
-        static async getPopularGIFs(timestamp = null, limit = null) {
-            if (timestamp && typeof timestamp !== "number")
-                throw new Error("Timestamp must be a timestamp (number/integer) in miliseconds!")
-
-            if (limit && typeof limit !== "number")
-                throw new Error("Limit must be a number (integer)")
-
-            let response = await fetch(`/gifs/trending${timestamp ? `/${timestamp}` : ""}${limit ? `/${limit}` : ""}`,
-                {
-                    headers: {
-                        "Authorization": `Bearer ${User.Auth.get().token}`,
-                        "X-User-Name": User.Auth.get().name
-                    }
-                })
-            if (response.status !== 200) throw new Error(response.statusText);
-
-            return response.json();
-        }
-
-        static async getNewGIFs(timestamp = null, limit = null) {
-            if (timestamp && typeof timestamp !== "number")
-                throw new Error("Timestamp must be a timestamp (number/integer) in miliseconds!")
-
-            if (limit && typeof limit !== "number")
-                throw new Error("Limit must be a number (integer)")
-
-            let response = await fetch(`/gifs/new${timestamp ? `/${timestamp}` : ""}${limit ? `/${limit}` : ""}`,
-                {
-                    headers: {
-                        "Authorization": `Bearer ${User.Auth.get().token}`,
-                        "X-User-Name": User.Auth.get().name
-                    }
-                })
-            if (response.status !== 200) throw new Error(response.statusText);
-
-            return response.json();
-        }
-
-        static async searchPopularGIFs(searchTermArray, timestamp = null, limit = null) {
-            if (!searchTermArray || !searchTermArray.length)
-                return await this.getPopularGIFs(timestamp, limit);
-
-            if (timestamp && typeof timestamp !== "number")
-                throw new Error("Timestamp must be a timestamp (number/integer) in miliseconds!");
-
-            if (limit && typeof limit !== "number")
-                throw new Error("Limit must be a number (integer)");
-
-            const searchParam = Array.isArray(searchTermArray)
-                ? encodeURIComponent(searchTermArray.join(","))
-                : encodeURIComponent(searchTermArray);
-
-            let response = await fetch(
-                `/gifs/search/${searchParam}${timestamp ? `/${timestamp}` : ""}${limit ? `/${limit}` : ""}`,
-                {
-                    headers: {
-                        "Authorization": `Bearer ${User.Auth.get().token}`,
-                        "X-User-Name": User.Auth.get().name
-                    }
+        static async upload(file, tags, anonymous, onProgress){
+            return new Promise((resolve, reject) => {
+                let xhr = new XMLHttpRequest();
+                xhr.open("POST", "/upload?" + new URLSearchParams({tags: tags.join(",")}));
+                xhr.responseType = "json";
+                if(!anonymous){
+                    let headers = User.Auth.headers();
+                    if(!headers.Authorization) return reject(new Error("Please login again"));
+                    for(let [key, value] of Object.entries(headers)) xhr.setRequestHeader(key, value);
                 }
-            );
-
-            if (response.status !== 200) throw new Error(response.statusText);
-
-            return response.json();
+                xhr.upload.onprogress = e => {
+                    if(e.lengthComputable) onProgress(Math.round(e.loaded / e.total * 100));
+                };
+                xhr.onerror = () => reject(new Error("Connection failed"));
+                xhr.onload = () => {
+                    if(!xhr.response?.ok) return reject(new Error(xhr.response?.error || "Upload failed"));
+                    resolve(xhr.response);
+                };
+                xhr.send(file);
+            });
         }
 
+        static async list(type, offset = 0, limit = 20, search = ""){
+            let url = "/gifs/" + type;
+            if(type === "search") url += "/" + encodeURIComponent(search);
+
+            let response = await fetch(url + "?" + new URLSearchParams({limit, offset}), {
+                headers: User.Auth.headers()
+            });
+            if(!response.ok) throw new Error(response.statusText);
+            return response.json();
+        }
     }
 }

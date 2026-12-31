@@ -299,6 +299,7 @@ class Prompt {
         }
 
         // Show buttons
+        this.submitButton.disabled = false;
         this.submitButton.style.display = "block";
         this.closeButton.style.display = "block";
         this.helpButton.style.display = "block";
@@ -445,7 +446,7 @@ class Prompt {
     }
 
 
-    submitPrompt() {
+    async submitPrompt() {
         const inputs = this.promptContent.querySelectorAll('input, select, textarea, [data-name]');
         let values = { selected: this.selectedValues };
 
@@ -462,8 +463,15 @@ class Prompt {
         });
 
         if (this.currentCallback) {
-            this.currentCallback(values);
-            this.currentCallback = null;
+            let callback = this.currentCallback;
+            this.submitButton.disabled = true;
+            try {
+                let result = await callback(values);
+                if(result === false || this.currentCallback !== callback) return;
+                this.currentCallback = null;
+            } finally {
+                this.submitButton.disabled = false;
+            }
         }
 
         if (this.afterSubmitAction) {

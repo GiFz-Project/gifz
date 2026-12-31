@@ -21,65 +21,82 @@ class User {
     }
 
     static Auth = class {
-        static async register(name, password) {
-            if (!name || !password)
-                throw new Error("Missing name or password");
+        static retryAt = {};
 
-            const res = await fetch("/register", {
+        static async request(path, body){
+            let response = await fetch(path, {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name, password })
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify(body)
             });
 
-            const data = await res.json();
-            if (!res.ok || data.error) throw new Error(data.error || "Register failed");
+            // the proxy might just send plain text
+            let data = await response.json().catch(() => null);
+            if(response.status === 429){
+                let seconds = Number(response.headers.get("Retry-After") || data?.retryAfter);
+                if(seconds > 0 && Number.isFinite(seconds)){
+                    this.retryAt[path] = Date.now() + seconds * 1000;
+                    throw new Error("Too many attempts. Try again in " + seconds + "s.");
+                }
+                throw new Error("Too many attempts. Please try again shortly.");
+            }
 
-            localStorage.setItem("id", data.id);
-            localStorage.setItem("token", data.token);
+            if(!response.ok || !data || data.error)
+                throw new Error(data?.error || "Couldnt reach GiFz. Please try again.");
 
             return data;
         }
 
-        static async login(name, password) {
-            if (!name || !password)
-                throw new Error("Missing username or password");
+        static async authenticate(path, name, password){
+            if(!name || !password) throw new Error("Enter your username and password.");
 
-            const res = await fetch("/login", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name, password })
-            });
+            let data = await this.request(path, {name, password});
+            if(!data.id || !data.name || !data.token) throw new Error("Login failed");
 
-            const data = await res.json();
-            if (!res.ok || data.error) return data;
-
-            this.setName(data?.name)
-            this.setToken(data?.token)
+            localStorage.setItem("id", data.id);
+            this.setName(data.name);
+            this.setToken(data.token);
             return data;
+        }
+
+        static async register(name, password){
+            return this.authenticate("/register", name, password);
+        }
+
+        static async login(name, password){
+            return this.authenticate("/login", name, password);
+        }
+
+        static clear(){
+            for(let key of ["name", "token", "id"]) localStorage.removeItem(key);
+            document.querySelector(".header .login").innerText = "Login";
+        }
+
+        static headers(){
+            let {name, token} = this.get();
+            if(!name || !token) return {};
+            return {"Authorization": "Bearer " + token, "X-User-Name": name};
+        }
+
+        static async logout(){
+            let res = await fetch("/logout", {method: "POST", headers: this.headers()});
+            if(!res.ok && res.status !== 401) throw new Error("Logout failed");
+            this.clear();
+            location.reload();
         }
 
         static async loggedIn() {
+            if(!this.get().token || !this.get().name) return {result: false};
 
-            const res = await fetch("/login/verify", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ ...this.get() })
-            });
-
-            const data = await res.json();
+            let data = await this.request("/login/verify", this.get());
+            if(data.result === false) this.clear();
+            if(data.result) document.querySelector(".header .login").innerText = this.get().name;
             return data;
         }
 
         static async getAccount() {
-            const res = await fetch("/account/", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ ...this.get() })
-            });
-
-            const data = await res.json();
-            if (!res.ok || data.error) throw new Error(data.error || "Login failed");
-            return data?.account;
+            let data = await this.request("/account/", this.get());
+            return data.account;
         }
 
         static get() {

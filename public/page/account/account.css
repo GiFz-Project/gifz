@@ -1,21 +1,67 @@
 #accountPopup .account-panels {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 20px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 12px;
 }
 
 #accountPopup .account-panels .panel{
-    background-color: white;
-    color: black;
-    padding: 8px 16px;
+    background-color: #24292e;
+    padding: 16px;
     border-radius: 8px;
 }
+
 #accountPopup .account-panels .panel h2{
-    margin-top: 0;
-    margin-bottom: 6px;
-    font-size: 18px;
+    margin: 0;
+    font-size: 14px;
+    color: #bfc9d3;
 }
+
 #accountPopup .account-panels .panel p{
-    margin: 4px;
+    margin: 8px 0 0;
+    font-size: 24px;
+}
+
+#accountPopup .account-heading,
+#accountPopup .upload-row{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+#accountPopup .upload-row{
+    border-top: 1px solid #ffffff25;
+    padding: 10px 0;
+}
+
+#accountPopup .upload-info{
+    display: grid;
+    flex: 1;
+    gap: 6px;
+    overflow-wrap: anywhere;
+}
+
+#accountPopup .thumbnail,
+#accountPopup .thumbnail img{
+    width: 76px;
+    height: 58px;
+    object-fit: contain;
+    border-radius: 6px;
+    background: #24292e;
+}
+
+#accountPopup .thumbnail img{
+    cursor: pointer;
+}
+
+#accountPopup .content button{
+    padding: 8px 12px;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+#accountPopup .content .delete{
+    background: #612730;
+    color: white;
 }

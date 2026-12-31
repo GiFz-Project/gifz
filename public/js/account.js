@@ -50,6 +50,7 @@ async function getAccountNavHTML(){
             <summary>Overview</summary>
             <ul>
                 <li><button type="button" data-view="account">My Account</button></li>
+                <li><button type="button" onclick="User.Auth.logout().catch(() => showSystemMessage({title: 'Logout failed'}))">Logout everywhere</button></li>
             </ul>
         </details>
         
@@ -63,30 +64,6 @@ async function getAccountNavHTML(){
             </ul>
         </details>
         ` : ""}
-        
-        <!--
-        ${await API.ACCOUNT.PERMISSION.check("admin") ? `
-        <details open>
-            <summary>Network</summary>
-            <ul>
-                <li><button type="button" data-view="dsync-events">Node Events</button></li>
-                <li><button type="button" data-view="dsync-servers">Servers</button></li>
-            </ul>
-        </details>
-        ` : ""}
-
-        ${await API.ACCOUNT.PERMISSION.check("admin") ? `
-        <details open>
-            <summary>Server Settings</summary>
-            <ul>
-                <li><button type="button" data-view="storage">Storage</button></li>
-                <li><button type="button" data-view="gif-search">GIF Search</button></li>
-                <li><button type="button" data-view="gif-uploads">GIF Uploads</button></li>
-                <li><button type="button" data-view="gif-access">GIF Access</button></li>
-            </ul>
-        </details>
-        ` : ""}
-        -->
     `;
 }
 
@@ -154,7 +131,7 @@ async function loadPageContent(page = "account", container) {
     if (!pageJsPromises[page]) {
         pageJsPromises[page] = new Promise(res => {
             const js = document.createElement("script");
-            js.src = `/page/${page}/${page}.js`;
+            js.src = `/page/${page}/${page}.js?v=${cacheBust}`;
             js.onload = res;
             document.body.appendChild(js);
         });

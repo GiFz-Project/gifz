@@ -12,15 +12,12 @@ import {getConfigObject} from "./modules/functions/configHelper.mjs";
 import {
     addResourceView,
     getGifByHash,
-    getGifIdFromReq,
-    getSafeResource,
     runResourceViewJob
 } from "./modules/functions/gifHelper.mjs";
 import {getCache, setCache} from "./modules/functions/cache.mjs";
 import {runTranscodingJob} from "./modules/functions/transcoding.mjs";
-import dSyncRateLimit from "@hackthedev/dsync-ratelimit";
-import DateTools from "@hackthedev/datetools";
-import {getAccountRateLimit, isAdmin, validateAccount} from "./modules/functions/accounts.mjs";
+import {registerUploads} from "./modules/functions/uploads.mjs";
+import {getAccountRateLimit, getRequestAccount} from "./modules/functions/accounts.mjs";
 
 console.clear();
 
@@ -49,6 +46,7 @@ Logger.space(2)
 // do db stuff
 export let db = new dSyncSql({
     host: config.sql.host,
+    port: config.sql.port,
     user: config.sql.user,
     password: config.sql.pass,
     database: config.sql.db,
@@ -73,7 +71,7 @@ export let ipsec = new dSyncIPSec({
     // some arrays
     whitelistedUrls: [
         "/^/discover(/.*)?$/",
-        "/^/uploads(/.*)?$/",
+        /^\/upload\/[a-f0-9]{64}(_preview|_medium)?(\.gif)?$/,
     ],
     whitelistedIps: [],
     blockedCountryCodes: [],
@@ -86,9 +84,7 @@ export let ipsec = new dSyncIPSec({
     //
     checkCache: async (ip) => {
         let ipInfoRow = await getCache(ip, "ip_cache");
-        if(ipInfoRow?.length === 0){
-            await setCache(ip, "ip_cache");
-        }
+        if(ipInfoRow?.data && Date.now() - ipInfoRow.created < 3600000) return JSON.parse(ipInfoRow.data);
     },
     setCache: async (ip, data) => {
         await setCache(ip, "ip_cache", JSON.stringify(data));
@@ -120,6 +116,18 @@ const tables = [
         keys: [
             {name: "PRIMARY KEY", type: "(rowId)"},
             {name: "UNIQUE KEY", type: "name (name)"},
+        ]
+    },
+    {
+        name: "password_resets",
+        columns: [
+            {name: "accountRowId", type: "int(12) NOT NULL"},
+            {name: "tokenHash", type: "char(64) DEFAULT NULL"},
+            {name: "expires", type: "bigint NOT NULL"},
+        ],
+        keys: [
+            {name: "PRIMARY KEY", type: "(accountRowId)"},
+            {name: "UNIQUE KEY", type: "tokenHash (tokenHash)"},
         ]
     },
     {
@@ -226,6 +234,22 @@ async function initMain() {
     await ipsec.filterExpressTraffic(starter.app)
 
     starter.registerErrorHandlers(); // to avoid hard crashes and enable logging
+    // dont serve pending gifs, temp files etc via express.static
+    starter.app.use((req, res, next) => {
+        let file = path.resolve("public", "." + decodeURIComponent(req.path));
+        if(file.toLowerCase().startsWith(storagePath.toLowerCase() + path.sep)) return res.sendStatus(404);
+        next();
+    });
+
+    registerUploads({starter, config, storagePath, db, ipsec, dFiles, getRequestAccount, getAccountRateLimit, getGifByHash, addResourceView, runTranscodingJob});
+
+    starter.app.get("/reset-password.html", (req, res, next) => {
+        res.set("Cache-Control", "no-store");
+        res.set("Referrer-Policy", "no-referrer");
+        res.set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
+        next();
+    });
+
     starter.registerTemplateMiddleware({ // cool template engine
         getPlaceholders: async (req) => {
             return [
@@ -263,174 +287,16 @@ async function initMain() {
         await db.checkAndCreateTable(table);
     }
 
-    await initUploadHandle();
-
-    Logger.space(2)
-
-    await runResourceViewJob(true);
-    await runTranscodingJob(true);
-}
-
-async function initUploadHandle() {
-
-    const file_ratelimits = new dSyncRateLimit({
-        windowMs: 60_000,
-        getBlockUntil: async (req) => {
-            return DateTools.getDateFromOffset(config.ratelimits.gifs.upload.block_duration);
-        }
-    });
-
-    dFiles.registerFileUploadHandle({
-        app: starter.app,
-        urlPath: "/upload",
-        uploadPath: storagePath,
-        limits: {
-            getMaxMB: async (req) => {
-                const r = await ipsec.checkRequest(req);
-                if (!r.allow && !await isAdmin(req)) return false;
-
-                if(await isAdmin(req)) return Infinity;
-                return (await getAccountRateLimit(req)).upload_limit || config.uploads.upload_limit;
-            },
-
-            getMaxFolderSizeMB: async (req) => {
-                const r = await ipsec.checkRequest(req);
-                if (!r.allow && !await isAdmin(req)) return false;
-
-                return Number(config.storage.max_size_gb) * 1024; // GB
-            },
-
-            canAccessFiles: async (req) => {
-                if(await isAdmin(req)) return true;
-
-                const r = await ipsec.checkRequest(req);
-                if (!r.allow && !await isAdmin(req)) return false;
-
-                let fileHash = getGifIdFromReq(req)?.split("_")?.[0];
-                let gif = await getGifByHash(fileHash);
-
-                if(gif?.isBlocked) return false
-                if(gif?.status !== "approved") return false
-                return true;
-            },
-
-            getAllowedMimes: async (req) => {
-                const r = await ipsec.checkRequest(req);
-                if (!r.allow) return {allowed: [], fallback: {}};
-
-                return {
-                    allowed: [
-                        "image/png",
-                        "image/jpeg",
-                        "image/gif",
-                    ],
-                    fallback: {}
-                };
-            },
-
-            canUpload: async (req) => {
-                const r = await ipsec.checkRequest(req);
-                if (!r.allow && !await isAdmin(req)) return false;
-
-                // upload rate limit
-                const rUser = file_ratelimits.check(`upload/${ipsec.getClientIp(req)}`, (await getAccountRateLimit(req)).upload_rate_limit || config.ratelimits.gifs.upload.ip);
-                const rTotal = file_ratelimits.check(`upload/total`, config.ratelimits.gifs.upload.total);
-
-                if ((!rUser.ok || !rTotal.ok) && !await isAdmin(req)) {
-                    return false;
-                }
-
-                const tags = req?.query.tags;
-                return !!tags;
-            },
-
-            onFileAccess: async (req) => {
-                const r = await ipsec.checkRequest(req);
-                if (!r.allow && !await isAdmin(req)) return false;
-
-                let fileHash = getGifIdFromReq(req);
-
-                // file access rate limit
-                const rUser = file_ratelimits.check(`file/${fileHash}/${ipsec.getClientIp(req)}`, (await getAccountRateLimit(req)).file_access_rate_limit || config.ratelimits.files.access.ip);
-                const rTotal = file_ratelimits.check(`file/${fileHash}/total`, config.ratelimits.files.access.total);
-
-                if ((!rUser.ok || !rTotal.ok) && !await isAdmin(req)) {
-                    return false;
-                }
-
-
-                let gif = await getGifByHash(fileHash);
-                if(!gif) console.error("Unable to update views for resource ", fileHash);
-
-                let clientIp = ipsec.getClientIp(req);
-                let ipInfo = clientIp ? await ipsec.lookupIP(clientIp) : null;
-
-                addResourceView(gif.rowId, ipInfo?.location?.country_code);
-            },
-
-            onFinish: async (req, file) => {
-                const r = await ipsec.checkRequest(req);
-                if (!r.allow && !await isAdmin(req)) return false;
-
-                let accountId = req?.query?.accountId;
-                const token = req?.query?.token;
-                const rawTags = req?.query?.tags;
-
-                if (!accountId) accountId = 0;
-                if (accountId && !token) accountId = 0;
-
-                // if login stuff present, use for credits
-                if (accountId && token) {
-                    if(!await validateAccount(accountId, token)){
-                        accountId = 0;
-                    }
-                }
-
-                const ext = file.ext?.toLowerCase();
-                const mime = file.mimeType?.toLowerCase();
-
-                let insertType = "unknown";
-                if (ext === "gif" || mime === "image/gif") {
-                    insertType = "gif";
-                }
-
-                let tags = null;
-
-                if (rawTags) {
-                    tags = rawTags
-                        .split(",")
-                        .map(t => t.toLowerCase())
-                        .filter(Boolean)
-                        .slice(0, config.uploads.max_tags)
-                        .join(",");
-                }
-
-                let clientIp = ipsec.getClientIp(req);
-                let ipInfo = await ipsec.lookupIP(clientIp);
-
-                await db.queryDatabase(
-                    `
-                        INSERT INTO resources (fileHash, type, accountId, tags, created, status, ip, country_code)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    `,
-                    [
-                        file.hash,
-                        insertType,
-                        accountId,
-                        tags,
-                        new Date().getTime(),
-                        config.uploads.default_status,
-                        ipInfo?.ip || "unkown",
-                        ipInfo?.location?.country_code || "unkown"
-                    ]
-                );
-
-                runTranscodingJob(false, true);
-            }
-        }
-    });
+    await import("./modules/sockets/account/account.mjs");
+    await import("./modules/sockets/resources/resources.mjs");
+    await import("./modules/sockets/gifs/trending_gifs.mjs");
 
     starter.app.use((req, res) => {
         res.sendFile(path.join(starter.dirname, "public", "index.html"));
     });
+
+    Logger.space(2)
+
+    await runResourceViewJob(true);
+    await runTranscodingJob(true).catch(console.error);
 }

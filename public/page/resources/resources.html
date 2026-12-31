@@ -1,12 +1,12 @@
 <div>
     <h1>Resources</h1>
 
-    <input type="text" id="resource-search" placeholder="Search resource...">
+    <input type="text" id="resource-search" placeholder="Search tags or file hash">
 
 
     <div class="resource-admin-filters">
         <div class="status">
-            <label for="status-filter">Status filter</label>
+            <label for="status-filter">Status</label>
             <select id="status-filter" onchange="initResourceList()">
                 <option value="*">All</option>
                 <option value="pending" selected>Pending</option>
@@ -16,10 +16,11 @@
         </div>
 
         <div class="type">
-            <label for="type-filter">Type filter</label>
+            <label for="type-filter">Type</label>
             <select id="type-filter" onchange="initResourceList()">
                 <option value="*">All</option>
                 <option value="gif" selected>GIF</option>
+                <option value="image">Image</option>
             </select>
         </div>
     </div>

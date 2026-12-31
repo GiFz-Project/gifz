@@ -11,28 +11,29 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="/css/themes/default.css?v={{version}}">
+    <link rel="stylesheet" href="/css/themes/default.css?v={{version}}-2">
 
-    <link rel="stylesheet" href="/css/gifs.css?v={{version}}">
-    <link rel="stylesheet" href="/css/gif_viewer.css?v={{version}}">
-    <link rel="stylesheet" href="/css/account.css?v={{version}}">
+    <link rel="stylesheet" href="/css/gifs.css?v={{version}}-3">
+    <link rel="stylesheet" href="/css/gif_viewer.css?v={{version}}-2">
+    <link rel="stylesheet" href="/css/account.css?v={{version}}-2">
     <link rel="stylesheet" href="/style.css?v={{version}}">
-    <link rel="stylesheet" href="/css/mobile.css?v={{version}}">
+    <link rel="stylesheet" href="/css/mobile.css?v={{version}}-2">
 
     <!-- Core Libs etc -->
+    <script src="/js/libs/chat-tools/ChatTools.js?v={{version}}"></script>
     <script src="/js/libs/file-manager/FileManager.js?v={{version}}"></script>
     <script src="/js/libs/event-dispatcher/EventDispatcher.js?v={{version}}"></script>
-    <script src="/js/core/User.js?v={{version}}"></script>
+    <script src="/js/core/User.js?v={{version}}-2"></script>
     <script src="/js/core/ContextMenu.js?v={{version}}"></script>
     <script src="/js/core/PageRenderer.js?v={{version}}"></script>
     <script src="/js/core/elementloader.js?v={{version}}"></script>
     <script src="/js/core/prompts.js?v={{version}}"></script>
     <script src="/js/core/sysmsg.js?v={{version}}"></script>
 
-    <script src="/js/account.js?v={{version}}"></script>
-    <script src="/js/api.js?v={{version}}"></script>
-    <script src="/js/gifs.js?v={{version}}"></script>
-    <script src="js/gifs.js"></script>
+    <script src="/js/account.js?v={{version}}-2"></script>
+    <script src="/js/api.js?v={{version}}-2"></script>
+    <script src="/js/gifs.js?v={{version}}-3"></script>
+    <script src="/js/gifViewer.js?v={{version}}"></script>
 </head>
 <body>
 
@@ -74,75 +75,102 @@
         registerGifContext()
         registerAccountContext()
 
-        //showAccountPopup("account");
+        User.Auth.loggedIn().catch(console.error);
     })
 
-    async function checkAccountPage(error = null){
-        let isLoggedIn = await User.Auth.loggedIn();
-        if(!isLoggedIn?.error){
-            showAccountPopup("account");
-        }
-        else{
-            // show login
-            customPrompt.showPrompt(
-                "Login",
-                `
-                ${
-                    error ?
-                        `<div class="login-error">
-                            ${error}
-                        </div>`
-                    : ""
-                }
-
-
-                <div class="login-container">
-                    <input type="text" class="prompt-input" id="username" name="username" placeholder="Username...">
-                    <input type="password" class="prompt-input" id="password" name="password" placeholder="Password...">
-                </div><br>
-
-                <a style="display: flex;justify-content: center; width: 100%; margin: auto;">Register an account instead</a>
-        `,
-                async (values) => {
-                    console.log(values)
-                    if(!values?.username){
-                        return checkAccountPage("You didnt enter an username")
-                    }
-
-                    if(!values?.password){
-                        return checkAccountPage("You didnt enter a password")
-                    }
-
-                    let loginResult = await User.Auth.login(values.username, values.password);
-
-                    if(loginResult?.error){
-                        return checkAccountPage(loginResult.error)
-                    }
-                    else{
-                        if(loginResult?.id && loginResult?.token){
-                            console.log(loginResult)
-                            if(loginResult?.error === null){
-                                showSystemMessage({
-                                    title: "Logged in!",
-                                    icon: "success",
-                                    type: "success"
-                                })
-                            }
-                        }
-                    }
-                },
-                ["Login", "normal"]
-            )
+    async function checkAccountPage(){
+        try {
+            if((await User.Auth.loggedIn()).result) return showAccountPopup();
+            showLogin();
+        } catch(err){
+            showSystemMessage({title: "Couldnt check login", type: "error"});
         }
     }
 
-    function findAttributeUp(element, attr, maxDepth = 10) {
-        for (let i = 0; i <= maxDepth && element; i++) {
-            const val = element.getAttribute?.(attr);
-            if (val !== null) return val;
-            element = element.parentNode;
+    function showLogin(register = false, username = ""){
+        let action = register ? "Create account" : "Login";
+        let path = register ? "/register" : "/login";
+        let timer;
+
+        customPrompt.showPrompt(
+            action,
+            `
+                <form class="login-container">
+                    <label>Username
+                        <input name="username" autocomplete="username" required>
+                    </label>
+                    <label>Password
+                        <input type="password" name="password" autocomplete="${register ? "new-password" : "current-password"}" required>
+                    </label>
+                    ${register ? "<small>Use at least 8 characters for your password.</small>" : ""}
+                    <div class="login-error" role="alert" hidden></div>
+                    <button class="login-submit" type="submit">${action}</button>
+                    <div class="login-switch">
+                        ${register ? "Already registered?" : "New to GiFz?"}
+                        <button type="button">${register ? "Back to login" : "Create account"}</button>
+                    </div>
+                </form>
+            `,
+            null, null, false, null, null, () => clearTimeout(timer), true
+        );
+
+        let form = customPrompt.promptContent.querySelector(".login-container");
+        let submit = form.querySelector(".login-submit");
+        let toggle = form.querySelector(".login-switch button");
+        let error = form.querySelector(".login-error");
+
+        form.elements.username.value = username;
+        form.elements[username ? "password" : "username"].focus();
+
+        toggle.onclick = () => {
+            clearTimeout(timer);
+            showLogin(!register, form.elements.username.value);
+        };
+
+        function checkLimit(){
+            if(!form.isConnected) return;
+            let seconds = Math.ceil(((User.Auth.retryAt[path] || 0) - Date.now()) / 1000);
+            submit.disabled = seconds > 0;
+            submit.innerText = seconds > 0 ? "Try again in " + seconds + "s" : action;
+            if(seconds > 0) timer = setTimeout(checkLimit, 1000);
         }
-        return null;
+
+        checkLimit();
+        form.onsubmit = async e => {
+            e.preventDefault();
+            if(submit.disabled) return;
+            error.hidden = true;
+            submit.disabled = true;
+            toggle.disabled = true;
+            submit.innerText = register ? "Creating account..." : "Logging in...";
+
+            try {
+                let name = form.elements.username.value.trim();
+                let password = form.elements.password.value;
+                if(register && (password.length < 8 || new TextEncoder().encode(password).length > 72))
+                    throw new Error("Use at least 8 characters and at most 72 bytes for your password.");
+
+                let result = await User.Auth[register ? "register" : "login"](name, password);
+                document.querySelector(".header .login").innerText = result.name;
+            } catch(err){
+                toggle.disabled = false;
+                checkLimit();
+                if(!submit.disabled){
+                    error.hidden = false;
+                    error.innerText = err.message;
+                }
+                return;
+            }
+
+            form.reset();
+            if(!form.isConnected || customPrompt.modal.style.display === "none") return;
+            customPrompt.closePrompt();
+            await showAccountPopup();
+        };
+    }
+
+    function findAttributeUp(element, attr, maxDepth = 10) {
+        return ChatTools.Dom.findAttributeUp(element, attr, maxDepth);
     }
 
     function extractHost(url){

@@ -1,4 +1,5 @@
 import {db, dFiles} from "../../index.mjs";
+import {randomBytes} from "crypto";
 import bcrypt from "bcrypt";
 import {config} from "./configHelper.mjs";
 
@@ -27,15 +28,10 @@ export function generateId(length) {
 }
 
 export async function getAccountRateLimit(req){
-    const { name = null, token = null } = req.body ?? {};
-
-    let account = null;
-    if(name && token){
-        account = await getAccountFromDbByIdOrName(sanitizeUsername(name));
-        if(!await validateAccount(name, token)) account = null;
-    }
+    let account = await getRequestAccount(req);
 
     return {
+        upload_limit: account?.upload_limit ?? config.uploads.upload_limit,
         search_rate_limit: account?.search_rate_limit ?? config.ratelimits.gifs.search.ip,
         upload_rate_limit: account?.upload_rate_limit ?? config.ratelimits.gifs.upload.ip,
         file_access_rate_limit: account?.file_access_rate_limit ?? config.ratelimits.files.access.ip,
@@ -49,21 +45,22 @@ export async function getAccountFromDbByIdOrName(accountId){
     return accountRow[0];
 }
 
+export async function getRequestAccount(req){
+    if(req.account) return req.account;
+
+    const name = req.headers["x-user-name"] ?? req.body?.name;
+    const token = req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1] ?? req.body?.token;
+    if(!name || !token || typeof name !== "string" || typeof token !== "string") return null;
+
+    let account = await getAccountFromDbByIdOrName(name);
+    if(!account || account.token !== token || isTerminated(account.isTerminated)) return null;
+
+    req.account = account;
+    return account;
+}
+
 export async function isAdmin(req){
-    const authHeader = req.headers.authorization; // "Bearer <token>"
-    const userName = req.headers["x-user-name"];
-
-    const token = authHeader?.startsWith("Bearer ")
-        ? authHeader.slice(7)
-        : null;
-
-    if(!userName || !token) return false;
-
-    let account = await getAccountFromDbByIdOrName(userName);
-    if(!account) return false;
-
-    if(account?.token === token && account?.isAdmin) return true;
-    return false;
+    return !!(await getRequestAccount(req))?.isAdmin;
 }
 
 export async function updateAccountByIdOrName(accountId, column, value){
@@ -75,7 +72,7 @@ export async function updateAccountByIdOrName(accountId, column, value){
     return accountRow[0];
 }
 export async function validateAccount(accountId, accountToken){
-    if(!accountId || !accountToken) return false;
+    if(typeof accountId !== "string" || typeof accountToken !== "string" || !accountId || !accountToken) return false;
 
     let accountObj = await getAccountFromDbByIdOrName(accountId)
     if(accountObj?.token !== accountToken) return false;
@@ -128,17 +125,18 @@ export async function createAccount(name, password) {
 
     // setup and prep data
     let id = generateId(16);
-    let token = generateId(64);
+    let token = randomBytes(32).toString("hex");
     let clearedName = sanitizeUsername(name)
 
     // insert into db
     let insertResult = await insertAccountIntoDb(id, token, clearedName, passwordHash);
 
+    if(!insertResult.affectedRows) return {error: "Account already exists"};
+
     return {
         id,
         token,
         clearedName,
-        password: passwordHash,
         error: null,
     }
 }

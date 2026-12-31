@@ -3,7 +3,6 @@ import {starter} from "../../../index.mjs";
 import DateTools from "@hackthedev/datetools";
 import {config} from "../../functions/configHelper.mjs";
 import {
-    getGifByHash,
     getNewGIFS,
     getPopularGIFS,
     getSafeResource,
@@ -12,7 +11,7 @@ import {
 import {getAccountRateLimit, isAdmin} from "../../functions/accounts.mjs";
 
 const rateLimiter = new dSyncRateLimit({
-    windowMs: (60_000 * 10),
+    windowMs: 60_000,
     getBlockUntil: async (req) => {
         if(await isAdmin(req)) return null;
         return DateTools.getDateFromOffset("10 minutes");
@@ -41,15 +40,15 @@ starter.app.get(
         if (!searchTerm)
             return res.status(400).json({error: "Missing search term"});
 
-        const search = decodeURIComponent(searchTerm)
+        const search = searchTerm
             .split(",")
             .map(t => t.trim())
             .filter(Boolean);
 
         const ts = timestamp ? Number(timestamp) : null;
-        const lim = limit ? Number(limit) : null;
+        const lim = Number(limit ?? req.query.limit ?? 20);
 
-        let seachGifs = await searchPopularGifs(search, ts, lim);
+        let seachGifs = await searchPopularGifs(search, ts, lim, req.query.offset);
         seachGifs = await Promise.all(
             seachGifs.map(async (gif) => await getSafeResource(req, gif))
         );
@@ -77,7 +76,7 @@ starter.app.get(
     async (req, res) => {
         const {timestamp, limit} = req.params;
 
-        let popularGifs = await getPopularGIFS(limit, timestamp);
+        let popularGifs = await getPopularGIFS(limit ?? req.query.limit, timestamp, req.query.offset);
 
         popularGifs = await Promise.all(
             popularGifs.map(async (gif) => await getSafeResource(req, gif))
@@ -106,7 +105,7 @@ starter.app.get(
     async (req, res) => {
         const {timestamp, limit} = req.params;
 
-        let newGifs = await getNewGIFS(limit, timestamp);
+        let newGifs = await getNewGIFS(limit ?? req.query.limit, timestamp, req.query.offset);
         newGifs = await Promise.all(
             newGifs.map(async (gif) => await getSafeResource(req, gif))
         );

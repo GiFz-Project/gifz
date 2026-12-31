@@ -13,7 +13,7 @@ export function dynamicFilterResources(resource) {
     return resource;
 }
 
-export async function getResources(timestamp = null, limit = 100) {
+export async function getResources(timestamp = null, limit = 100, filters = {}) {
     const where = [];
     const params = [];
 
@@ -22,12 +22,31 @@ export async function getResources(timestamp = null, limit = 100) {
         params.push(timestamp);
     }
 
+    // filter before we limit the results or older pending uploads wont show up
+    if(filters.status === "blocked"){
+        where.push("isBlocked = 1");
+    } else if(["approved", "pending"].includes(filters.status)){
+        where.push("isBlocked = 0 AND status = ?");
+        params.push(filters.status);
+    }
+
+    if(["gif", "image"].includes(filters.type)){
+        where.push("type = ?");
+        params.push(filters.type);
+    }
+
+    if(typeof filters.search === "string" && filters.search.trim()){
+        where.push("(INSTR(fileHash, ?) OR INSTR(tags, ?))");
+        let search = filters.search.trim();
+        params.push(search, search);
+    }
+
     let resources = await db.queryDatabase(
         `
         SELECT *
         FROM resources
         ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
-        ORDER BY created DESC
+        ORDER BY created DESC, rowId DESC
         LIMIT ${limit}
         `,
         params
@@ -38,17 +57,17 @@ export async function getResources(timestamp = null, limit = 100) {
     );
 }
 
-export async function deleteResource(hash) {
+export async function deleteResource(hash, rowId) {
     if(!hash) throw new Error(`${hash} not found`);
 
-    await db.queryDatabase(
+    let result = await db.queryDatabase(
         `
-        DELETE FROM resources WHERE fileHash = ?
+        DELETE FROM resources WHERE fileHash = ? AND rowId = ?
         `,
-        [hash]
+        [hash, rowId]
     );
 
-    deleteAllVariants(hash)
+    if(result.affectedRows) deleteAllVariants(hash)
 }
 
 export function deleteAllVariants(hash) {

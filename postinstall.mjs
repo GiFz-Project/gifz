@@ -15,3 +15,7 @@ try {
 execSync("rider install", {
     stdio: "inherit"
 });
+
+const {default: FrontendLibs} = await import("@hackthedev/frontend-libs");
+let result = await FrontendLibs.install("@hackthedev/chat-tools@1.0.2", "./public/js/libs");
+if(!result.success && !result.skipped) throw new Error(result.message);

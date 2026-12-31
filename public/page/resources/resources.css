@@ -1,35 +1,73 @@
+#resourcePageTable{
+    line-height: 1.4;
+}
+
 .sql-table{
     width: 100%;
     border-collapse: collapse;
-    background: #fff;
-    color: #111;
+    color: #edf2f5;
+    font-size: 14px;
 }
 
 .sql-table th,
 .sql-table td{
-    padding: 8px 10px;
+    padding: 12px 10px;
     text-align: left;
-    border-bottom: 1px solid #e5e5e5;
+    border-bottom: 1px solid #ffffff20;
 }
 
-.sql-table thead th{
-    background: var(--accent);
-    color: black;
+.sql-table th{
+    background: #24292e;
+    color: #b0bbc3;
     position: sticky;
     top: 0;
 }
 
-.sql-table tbody tr:nth-child(even){
-    background: #f6f6f6;
-}
-
-.sql-table tbody tr:nth-child(odd){
-    background: #ffffff;
-}
-
 .sql-table tbody tr:hover{
-    background: #eaeaea;
+    background: #24292e;
     cursor: pointer;
+}
+
+.sql-table td:first-child{
+    white-space: nowrap;
+    font-family: monospace;
+}
+
+.sql-table td:nth-child(2){
+    max-width: 240px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.sql-table td[data-status]{
+    text-transform: capitalize;
+    color: #f5c780;
+}
+
+.sql-table td[data-status=blocked]{
+    color: #ffaaa3;
+}
+
+.sql-table td[data-status=approved],
+.sql-table button{
+    color: #8ce2c0;
+}
+
+.sql-table button{
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    font-weight: bold;
+}
+
+#resource-search,
+.resource-admin-filters select{
+    background: #191d21;
+    color: #f0f0f0;
+    border: 1px solid #525b64;
+    padding: 9px;
+    border-radius: 6px;
 }
 
 #resource-search{
@@ -37,17 +75,32 @@
 }
 
 .resource-admin-filters {
-    margin: 1rem 0;
+    margin: 16px 0;
     display: flex;
-    gap: 1rem;
+    flex-wrap: wrap;
+    gap: 16px;
 }
 
 .resource-admin-filters > div {
     display: flex;
-    gap: 1rem;
-    background-color: #ffffff;
-    color: black;
-    padding: 0.25rem 0.5rem;
-    border-radius: 1rem;
-    border: 1.5px solid rgb(128 128 128 / 0.5);
+    align-items: center;
+    gap: 8px;
+}
+
+@media (max-width: 1050px){
+    .sql-table tr > :nth-child(3){
+        display: none;
+    }
+}
+
+@media (max-width: 620px){
+    .sql-table tr > :nth-child(2){
+        display: none;
+    }
+
+    .sql-table th,
+    .sql-table td{
+        padding: 10px 4px;
+        font-size: 13px;
+    }
 }

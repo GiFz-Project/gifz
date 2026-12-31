@@ -1,9 +1,11 @@
 import { storagePath } from "../../index.mjs";
-import { readdir, access, unlink } from "fs/promises";
+import { readdir, access, unlink, rename } from "fs/promises";
 import { spawn } from "child_process";
 import path from "path";
 import Logger from "@hackthedev/terminal-logger";
 
+let running = false;
+let queued = false;
 let startedTranscodingJob = false;
 
 const mediaVariants = {
@@ -37,6 +39,22 @@ export async function runTranscodingJob(skipInterval = false, force = false, int
 }
 
 export async function ensureMediaVariants(dir, variants) {
+    if(running){
+        queued = true;
+        return;
+    }
+    running = true;
+    try {
+        do {
+            queued = false;
+            await createVariants(dir, variants);
+        } while(queued);
+    } finally {
+        running = false;
+    }
+}
+
+async function createVariants(dir, variants){
     const files = await readdir(dir);
 
     for (const file of files) {
@@ -54,7 +72,17 @@ export async function ensureMediaVariants(dir, variants) {
 
             Logger.info(`Transcoding ${base} → ${name}`);
 
-            await transcodeGifWithAlpha(src, out, cfg);
+            // dont serve half a gif while ffmpeg is still writing it
+            let temp = out + ".part.gif";
+            try {
+                await transcodeGifWithAlpha(src, temp, cfg);
+                if(await exists(src)) await rename(temp, out);
+            } catch(err){
+                console.error(err);
+                if(err.code === "ENOENT") return;
+            } finally {
+                await unlink(temp).catch(() => {});
+            }
         }
     }
 }

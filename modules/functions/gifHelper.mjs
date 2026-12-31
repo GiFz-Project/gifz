@@ -1,4 +1,6 @@
-import {db} from "../../index.mjs";
+import {open} from "fs/promises";
+import path from "path";
+import {db, storagePath} from "../../index.mjs";
 import {config} from "./configHelper.mjs";
 import Logger from "@hackthedev/terminal-logger"
 import DateTools from "@hackthedev/datetools";
@@ -42,6 +44,7 @@ export async function runResourceViewJob(skipInterval = false, intervalMs = 5 * 
 }
 
 export async function getSafeResource(req, resource) {
+    if(!resource) return null;
     resource = structuredClone(resource)
     if (!await isAdmin(req)) {
         if (resource.isBlocked) return null;
@@ -103,21 +106,44 @@ export async function processResourceViews(rowId, limit = 1000) {
     return count;
 }
 
-export function getGifIdFromReq(req){
-    return String(req.params?.id ?? req.params?.path?.[0])?.split("_")?.[0];
+const gifSizes = new Map();
+
+async function getGalleryResource(resource){
+    // reserve the space before the browser actually loads the gif
+    let hash = resource.fileHash;
+    if(!gifSizes.has(hash)){
+        let file;
+        try {
+            file = await open(path.join(storagePath, hash + ".gif"), "r");
+            let header = Buffer.alloc(10);
+            await file.read(header, 0, 10, 0);
+            let width = header.readUInt16LE(6);
+            let height = header.readUInt16LE(8);
+            if(width && height){
+                if(gifSizes.size >= 5000) gifSizes.delete(gifSizes.keys().next().value);
+                gifSizes.set(hash, {width, height});
+            }
+        } catch(err){
+            if(err.code !== "ENOENT") console.error(err);
+        } finally {
+            await file?.close();
+        }
+    }
+    return dynamicFilterResources({...resource, ...gifSizes.get(hash)});
 }
 
-export async function getGifByHash(hash) {
+export async function getGifByHash(hash, filter = true) {
     if (!hash) throw new Error("Hash not specified");
 
-    let gifRow = await db.queryDatabase(`SELECT *
-                                         FROM resources
+    let gifRow = await db.queryDatabase(`SELECT resources.*, accounts.name AS uploader
+                                         FROM resources LEFT JOIN accounts ON accounts.id = resources.accountId
                                          WHERE fileHash = ?`, [hash]);
     if (gifRow?.length === 0) return null;
-    return await dynamicFilterResources(gifRow[0]);
+    if(!filter) return gifRow[0];
+    return dynamicFilterResources(gifRow[0]);
 }
 
-export async function getNewGIFS(limit = 150, timestamp = null) {
+export async function getNewGIFS(limit = 20, timestamp = null, offset = 0) {
     const where = [
         "IsBlocked = 0",
         "status = 'approved'",
@@ -132,23 +158,24 @@ export async function getNewGIFS(limit = 150, timestamp = null) {
     }
 
     limit = Number(limit);
-    if (!Number.isFinite(limit) || limit > 150) {
-        limit = 150;
-    }
+    if(!Number.isInteger(limit) || limit <= 0) limit = 20;
+    limit = Math.min(limit, 150);
+    offset = Number(offset);
+    if(!Number.isSafeInteger(offset) || offset < 0) offset = 0;
 
     let resources = await db.queryDatabase(
         `
             SELECT *
             FROM resources
             WHERE ${where.join(" AND ")}
-            ORDER BY created DESC
-                LIMIT ${limit}
+            ORDER BY created DESC, rowId DESC
+                LIMIT ${limit} OFFSET ${offset}
         `,
         params
     );
 
     return await Promise.all(
-        resources.map(async (resource) => await dynamicFilterResources(resource))
+        resources.map(getGalleryResource)
     );
 }
 
@@ -166,10 +193,10 @@ export async function updateResource(hash, key, value) {
         [value, hash]
     );
 
-    return result?.rowsAffected;
+    return result?.affectedRows;
 }
 
-export async function getPopularGIFS(limit = 150, timestamp = null) {
+export async function getPopularGIFS(limit = 20, timestamp = null, offset = 0) {
     const where = [
         "IsBlocked = 0",
         "status = 'approved'",
@@ -201,9 +228,10 @@ export async function getPopularGIFS(limit = 150, timestamp = null) {
 
     // hard cap limit number
     limit = Number(limit);
-    if (!Number.isFinite(limit) || limit > 150) {
-        limit = 150;
-    }
+    if(!Number.isInteger(limit) || limit <= 0) limit = 20;
+    limit = Math.min(limit, 150);
+    offset = Number(offset);
+    if(!Number.isSafeInteger(offset) || offset < 0) offset = 0;
 
 
     if (timestamp) {
@@ -217,18 +245,18 @@ export async function getPopularGIFS(limit = 150, timestamp = null) {
             WHERE ${where.join(" AND ")}
             ORDER BY
                 ${timestamp ? "CASE WHEN created >= ? THEN 0 ELSE 1 END," : ""}
-                views DESC
-            LIMIT ${limit}
+                views DESC, rowId DESC
+            LIMIT ${limit} OFFSET ${offset}
         `,
         params
     );
 
     return await Promise.all(
-        resources.map(async (resource) => await dynamicFilterResources(resource))
+        resources.map(getGalleryResource)
     );
 }
 
-export async function searchPopularGifs(search, timestamp = null, limit = 150) {
+export async function searchPopularGifs(search, timestamp = null, limit = 20, offset = 0) {
     if (!search || !search?.length) return await getPopularGIFS(limit, timestamp);
 
     const tags = search
@@ -254,22 +282,23 @@ export async function searchPopularGifs(search, timestamp = null, limit = 150) {
 
     // hard cap limit number
     limit = Number(limit);
-    if (!Number.isFinite(limit) || limit > 150) {
-        limit = 150;
-    }
+    if(!Number.isInteger(limit) || limit <= 0) limit = 20;
+    limit = Math.min(limit, 150);
+    offset = Number(offset);
+    if(!Number.isSafeInteger(offset) || offset < 0) offset = 0;
 
     const gifs = await db.queryDatabase(
         `
             SELECT *
             FROM resources
             WHERE ${where.join(" AND ")}
-            ORDER BY views DESC
-                LIMIT ${limit}
+            ORDER BY views DESC, rowId DESC
+                LIMIT ${limit} OFFSET ${offset}
         `,
         params
     );
 
     return await Promise.all(
-        gifs.map(async (resource) => await dynamicFilterResources(resource))
+        gifs.map(getGalleryResource)
     );
 }

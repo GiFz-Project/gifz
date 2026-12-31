@@ -30,6 +30,9 @@ function buildConfig(jsonObject){
     JSONTools.checkObjectKeys(jsonObject, "sql.connection_limit", 10, true);
 
     JSONTools.checkObjectKeys(jsonObject, "port", 2052, true);
+    JSONTools.checkObjectKeys(jsonObject, "instance.info.title", "GiFz", true);
+    JSONTools.checkObjectKeys(jsonObject, "instance.info.footer", "", true);
+    JSONTools.checkObjectKeys(jsonObject, "instance.info.rules", "", true);
 
     JSONTools.checkObjectKeys(jsonObject, "storage.max_size_gb", 2, true);
     JSONTools.checkObjectKeys(jsonObject, "storage.path", "./public/uploads/", true);

@@ -88,17 +88,120 @@
     flex-direction: column;
     flex-grow: 1;
 
-    max-width: calc(100% - 250px - 20px);
+    min-width: 0;
+    flex: 1;
     height: 100%;
 
 
     overflow: auto;
 }
 
-#promptContainer .login-error{
-    display: flex;
+#promptContainer .login-container{
+    display: grid;
+    gap: 18px;
+    width: min(330px, calc(96vw - 60px));
+}
+
+#promptContainer .login-container label{
+    display: grid;
+    gap: 7px;
+    font-size: 14px;
+    font-weight: bold;
+}
+
+#promptContainer .login-container input{
     width: 100%;
+    min-width: 0;
+    padding: 12px;
+    background: #191d21;
+    color: white;
+    border: 1px solid #525b64;
+    border-radius: 6px;
+    font-size: 16px;
+}
+
+#promptContainer .login-container input:focus,
+#promptContainer .login-container button:focus-visible{
+    outline: 2px solid #8ce2c0;
+    outline-offset: 2px;
+}
+
+#promptContainer .login-error{
+    padding: 10px;
+    border-radius: 6px;
+    font-size: 14px;
+}
+
+#promptContainer .login-container button{
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 15px;
+    border: none;
+    border-radius: 6px;
+}
+
+#promptContainer .login-submit{
+    padding: 13px;
+    background: #8ce2c0;
+    color: #122a23;
+}
+
+#promptContainer .login-submit:hover{
+    background: #a4f0d2;
+}
+
+#promptContainer .login-container button:disabled{
+    opacity: 0.65;
+    cursor: wait;
+}
+
+#promptContainer .login-container small,
+#promptContainer .login-switch{
+    color: #c1cbd2;
+    font-size: 14px;
+}
+
+#promptContainer .login-switch{
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    border-top: 1px solid #414950;
+    padding-top: 12px;
+}
+
+#promptContainer .login-switch button{
     padding: 8px;
-    margin: 8px 0;
-    border-radius: 2px;
+    color: #8ce2c0;
+    background: transparent;
+}
+
+#promptContainer .login-switch button:hover{
+    background: #8ce2c018;
+    text-decoration: underline;
+}
+@media (max-width: 850px){
+    #accountPopup .account-layout{
+        flex-direction: column;
+        flex-wrap: nowrap;
+        padding: 12px;
+        gap: 8px;
+        width: 96%;
+    }
+
+    #accountPopup .account-layout .nav{
+        width: 100%;
+        flex-direction: row;
+    }
+
+    #accountPopup .account-layout .nav details ul{
+        display: flex;
+        padding: 0;
+        margin: 4px 0;
+    }
+
+    #accountPopup .account-layout .content{
+        min-height: 0;
+    }
 }
