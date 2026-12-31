@@ -60,7 +60,7 @@ export function registerUploads({
         if(ext && ext.replace(".jpeg", ".jpg") !== "." + type.ext) return res.sendStatus(404);
 
         res.set("Content-Type", type.mime);
-        res.set("Content-Disposition", `inline; filename="${hash}${variant}.${type.ext}"`);
+        res.set("Content-Disposition", "inline");
         res.set("X-Content-Type-Options", "nosniff");
         // recheck the original if the requested preview isn't ready yet
         const ready = path.basename(file) === hash + variant + ".gif";
@@ -171,7 +171,8 @@ export function registerUploads({
         return res.json({
             ok: true, exists, hash,
             status: gif.isBlocked ? "blocked" : gif.status,
-            path: "/upload/" + hash + "." + type.ext
+            ext: type.ext,
+            path: "/upload/" + hash
         });
     });
 

@@ -331,7 +331,7 @@ async function displayTrendingGIFs(type = "trending", headline = "Popular GIFs",
                 <img data-hash="${gifObj.fileHash}" 
                     class="gif-entry ${gifObj.isNSFW ? `nsfw` : ""} ${gifObj.isSensitive ? `sensitive` : ""}" 
                     ${gifObj.width && gifObj.height ? `width="${gifObj.width}" height="${gifObj.height}"` : ""}
-                    loading="lazy" decoding="async" draggable="false" src="/upload/${gifObj.fileHash}_preview.gif">
+                    loading="lazy" decoding="async" draggable="false" src="${getGifMediaVariantUrl(gifObj.fileHash, "preview")}">
             </div>
         `
     }
@@ -340,7 +340,7 @@ async function displayTrendingGIFs(type = "trending", headline = "Popular GIFs",
 function getGifMediaVariantUrl(hash, variant){
     if(!hash) throw new Error("hash is missing");
 
-    if(variant === "medium") return `/upload/${hash}_medium.gif`;
-    if(variant === "preview") return `/upload/${hash}_preview.gif`;
-    if(variant === "original") return `/upload/${hash}.gif`;
+    if(variant === "medium") return `/upload/${hash}_medium`;
+    if(variant === "preview") return `/upload/${hash}_preview`;
+    if(variant === "original") return `/upload/${hash}`;
 }

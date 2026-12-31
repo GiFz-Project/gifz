@@ -28,9 +28,9 @@ async function uploadGif(file, tags = [], account = null){
 
 Omit the account for guest uploads. For credits use the name and token from GiFz login. A username alone doesn't prove ownership. Invalid credentials return 401. Never put tokens in the URL. Guest uploads have no account attached but the server still records the IP for moderation.
 
-The response includes `hash`, `path`, `status` and `exists`. Duplicates keep their original uploader and status. Only share the URL when the status is `approved`. The default is `pending`.
+The response includes `hash`, `path`, `ext`, `status` and `exists`. Duplicates keep their original uploader and status. Only share the URL when the status is `approved`. The default is `pending`.
 
-Use `/upload/<hash>.gif` for sharing. Both GET and HEAD also work without the extension. The smaller versions use `_preview.gif` and `_medium.gif` and fall back to the original until ffmpeg finishes.
+Use `/upload/<hash>` for sharing. The smaller versions use `_preview` and `_medium` and fall back to the original until ffmpeg finishes. GET and HEAD also accept the matching extension, e.g. `/upload/<hash>.gif`.
 
 ## Gallery
 

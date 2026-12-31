@@ -61,18 +61,20 @@ test("anonymous upload, moderation and animated gif links", async t => {
     let response = await request("/upload", {method: "POST", body: gif});
     let result = await response.json();
     assert.equal(result.status, "pending");
-    assert.equal(result.path, "/upload/" + result.hash + ".gif");
+    assert.equal(result.path, "/upload/" + result.hash);
+    assert.equal(result.ext, "gif");
     let row = resources.get(result.hash);
     assert.equal(row.accountId, 0);
     assert.equal((await request(result.path)).status, 403);
 
     row.status = "approved";
-    for(let suffix of ["", ".gif", "_preview.gif", "_medium"]){
+    for(let suffix of ["", ".gif", "_preview", "_preview.gif", "_medium", "_medium.gif"]){
         let url = "/upload/" + result.hash + suffix;
         for(let method of ["GET", "HEAD"]){
             let res = await request(url, {method});
             assert.equal(res.status, 200);
             assert.equal(res.headers.get("content-type"), "image/gif");
+            assert.equal(res.headers.get("content-disposition"), "inline");
             assert.equal(Number(res.headers.get("content-length")), gif.length);
             assert.deepEqual(Buffer.from(await res.arrayBuffer()), method === "GET" ? gif : Buffer.alloc(0));
         }
@@ -93,7 +95,7 @@ test("only approved GIFs and finished previews are cached for 15 minutes", async
     const preview = "/upload/" + hash + "_preview";
     assert.match((await request(preview)).headers.get("cache-control"), /max-age=0/);
     fs.writeFileSync(path.join(storagePath, hash + "_preview.gif"), gif);
-    for(const url of [original, preview, "/upload/" + hash]){
+    for(const url of [original, preview, original + ".gif"]){
         assert.equal((await request(url)).headers.get("cache-control"), "private, max-age=900, must-revalidate");
     }
 
@@ -115,7 +117,10 @@ test("chunked account upload, dedup and invalid credentials", async t => {
     let last = await post(gif.subarray(40), {...headers, "x-chunk-index": "1"});
     let {hash} = await last.json();
 
-    assert.equal((await (await post(gif)).json()).exists, true);
+    let duplicate = await (await post(gif)).json();
+    assert.equal(duplicate.exists, true);
+    assert.equal(duplicate.path, "/upload/" + hash);
+    assert.equal(duplicate.ext, "gif");
     assert.equal(resources.get(hash).accountId, "123");
     assert.equal(resources.get(hash).tags, "test,cat");
 });

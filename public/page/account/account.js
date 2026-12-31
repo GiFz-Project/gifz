@@ -55,7 +55,7 @@ async function populateAccountPanels(){
                 `;
 
                 if(visible){
-                    let url = "/upload/" + hash + (gif.type === "gif" ? ".gif" : "");
+                    let url = "/upload/" + hash;
                     let img = document.createElement("img");
                     img.loading = "lazy";
                     img.src = gif.type === "gif" ? getGifMediaVariantUrl(hash, "preview") : url;
