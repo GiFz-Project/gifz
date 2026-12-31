@@ -31,6 +31,7 @@ async function setup(t){
         dFiles: new dSyncFiles(),
         ipsec: {getClientIp: () => "localhost", lookupIP: async () => null},
         getRequestAccount: async req => {
+            if(req.headers.authorization === "Bearer admin") return req.account = {id: "456", isAdmin: true};
             if(req.headers.authorization === "Bearer test") return req.account = {id: "123"};
         },
         getAccountRateLimit: async () => ({upload_limit: 1, upload_rate_limit: 10, file_access_rate_limit: 20}),
@@ -52,7 +53,7 @@ async function setup(t){
     });
 
     let request = (url, opts) => fetch("http://127.0.0.1:" + server.address().port + url, opts);
-    return {request, resources};
+    return {request, resources, storagePath};
 }
 
 test("anonymous upload, moderation and animated gif links", async t => {
@@ -79,6 +80,26 @@ test("anonymous upload, moderation and animated gif links", async t => {
 
     row.isBlocked = 1;
     assert.equal((await request(result.path)).status, 403);
+});
+
+test("only approved GIFs and finished previews are cached for 15 minutes", async t => {
+    const {request, resources, storagePath} = await setup(t);
+    const {hash, path: original} = await (await request("/upload", {method: "POST", body: gif})).json();
+    const admin = {headers: {Authorization: "Bearer admin"}};
+    assert.equal((await request(original, admin)).headers.get("cache-control"), "private, no-store");
+
+    const row = resources.get(hash);
+    row.status = "approved";
+    const preview = "/upload/" + hash + "_preview";
+    assert.match((await request(preview)).headers.get("cache-control"), /max-age=0/);
+    fs.writeFileSync(path.join(storagePath, hash + "_preview.gif"), gif);
+    for(const url of [original, preview, "/upload/" + hash]){
+        assert.equal((await request(url)).headers.get("cache-control"), "private, max-age=900, must-revalidate");
+    }
+
+    row.isBlocked = 1;
+    assert.equal((await request(preview)).status, 403);
+    assert.equal((await request(preview, admin)).headers.get("cache-control"), "private, no-store");
 });
 
 test("chunked account upload, dedup and invalid credentials", async t => {

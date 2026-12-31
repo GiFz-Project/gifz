@@ -62,7 +62,11 @@ export function registerUploads({
         res.set("Content-Type", type.mime);
         res.set("Content-Disposition", `inline; filename="${hash}${variant}.${type.ext}"`);
         res.set("X-Content-Type-Options", "nosniff");
-        res.set("Cache-Control", isPublic ? "public, max-age=0, must-revalidate" : "private, no-store");
+        // recheck the original if the requested preview isn't ready yet
+        const ready = path.basename(file) === hash + variant + ".gif";
+        let cache = "private, no-store";
+        if(isPublic) cache = ready ? "private, max-age=900, must-revalidate" : "public, max-age=0, must-revalidate";
+        res.set("Cache-Control", cache);
         res.sendFile(file);
 
         if(req.method === "GET" && !variant && isPublic){
